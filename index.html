@@ -127,6 +127,7 @@ h1{font-size:clamp(2.3rem,4.5vw,4.5rem);font-weight:900;margin-bottom:1rem;color
 .prop-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#EBF0FB}
 .prop-slide{opacity:0;transition:opacity .8s ease;object-fit:cover!important}
 .prop-slide.active{opacity:1}
+.prop-tag-sold{background:#b42318!important;color:#fff!important;font-size:.85rem!important;letter-spacing:.06em;box-shadow:0 2px 8px #0006}
 .prop-tag{position:absolute;top:.7rem;left:.7rem;background:var(--dorado);color:var(--azul);padding:.28rem .75rem;border-radius:var(--r-full);font-size:.7rem;font-weight:800}
 .prop-body{padding:1.2rem;flex:1;display:flex;flex-direction:column}
 .prop-price{font-size:1.55rem;font-weight:900;color:var(--azul);margin-bottom:.25rem}
@@ -220,7 +221,10 @@ h1{font-size:clamp(2.3rem,4.5vw,4.5rem);font-weight:900;margin-bottom:1rem;color
 .media-frame.modal-video{border-radius:10px}
 /* Tour 360° */
 .tour360-overlay{position:fixed;inset:0;z-index:999;background:#000}
+.t360-scene-nav{position:absolute;z-index:1001;bottom:1rem;left:50%;transform:translateX(-50%);display:flex;gap:.5rem;max-width:90%;overflow-x:auto;padding:.5rem;background:rgba(10,17,46,.9);border-radius:12px}
+.t360-scene-nav[hidden]{display:none}.t360-scene-nav button{border:1px solid #d4a843;background:#182448;color:#fff;border-radius:8px;padding:.55rem .8rem;white-space:nowrap;cursor:pointer}.t360-scene-nav button[aria-current="true"]{background:#d4a843;color:#101a3a;font-weight:800}
 .t360-scene-thumb{width:52px;height:52px;border-radius:var(--r-sm);object-fit:cover;flex-shrink:0;background:rgba(255,255,255,.1)}
+.t360-map-point{position:absolute;transform:translate(-50%,-50%);pointer-events:none;border:2px solid white;background:#a94d06;color:white;border-radius:50%;width:24px;height:24px;text-align:center;line-height:20px;font-weight:800}
 .t360-hotspot-row{background:rgba(255,255,255,.06);border-radius:var(--r-sm);padding:.5rem .8rem;display:flex;justify-content:space-between;align-items:center;font-size:.8rem;color:rgba(255,255,255,.8)}
 /* Marcador grande y visible para los puntos de conexión del tour 360° */
 .pnlm-hotspot.t360-hotspot-marker{width:auto!important;height:auto!important;background:none!important;border:none!important}
@@ -779,7 +783,7 @@ footer{background:#0a112e;color:rgba(255,255,255,.7);padding:1.6rem 0}
                 </div>
               </div>
               <div id="t360Hint" style="display:none;background:rgba(212,168,67,.15);color:var(--dorado);padding:.6rem 1rem;border-radius:var(--r-sm);font-size:.82rem;margin-bottom:.6rem">👆 Haz clic dentro de la imagen en el punto donde quieres colocar la conexión.</div>
-              <div id="t360Viewer" style="width:100%;height:420px;border-radius:var(--r-sm);overflow:hidden;background:#000"></div>
+              <div id="t360Viewer" style="position:relative;width:100%;border-radius:var(--r-sm);overflow:hidden;background:#000"></div>
               <div id="t360PendingForm" style="margin-top:.8rem"></div>
               <div id="t360HotspotList" style="margin-top:.8rem;display:grid;gap:.5rem"></div>
             </div>
@@ -850,6 +854,7 @@ footer{background:#0a112e;color:rgba(255,255,255,.7);padding:1.6rem 0}
 
 <div id="tour360Modal" class="tour360-overlay" style="display:none">
   <button class="modal-close" onclick="closeTourModal()" style="position:fixed;top:1rem;right:1rem;z-index:1001">✕</button>
+  <nav id="tour360SceneNav" class="t360-scene-nav" aria-label="Escenas del tour" hidden></nav>
   <div id="tour360ZoomWrap" style="width:100%;height:100%">
     <div id="tour360PublicViewer" style="width:100%;height:100%"></div>
   </div>
@@ -912,10 +917,10 @@ function toggleTheme(){
 let props=[];
 
 function updateStats(){
-  document.getElementById('st-props').textContent=props.length;
+  document.getElementById('st-props').textContent=props.filter(p=>p.type!=='Vendida').length;
   // Update hero card with first/featured prop
   if(props.length>0){
-    const p=props[0];
+    const p=props.find(p=>p.type!=='Vendida') || props[0];
     document.getElementById('heroPrice').textContent=p.price||'Consultar';
     document.getElementById('heroDesc').textContent=p.title+' · '+p.location;
     const meta=[p.beds>0?'🛏 '+p.beds+' hab.':'',p.baths>0?'🚿 '+p.baths+' baños':'',p.area>0?'📐 '+p.area+' m²':''].filter(Boolean).map(m=>'<span>'+m+'</span>').join('');
@@ -941,6 +946,7 @@ function updateStats(){
 }
 
 // ── RENDER PROPIEDADES ────────────────────────────────────────────────────
+function propertyStatus(p){ return p.type==='Vendida' ? 'VENDIDA' : (p.type||'En venta').replace(/^en\s+/i,'').toUpperCase().replace(/^/, 'EN '); }
 function propCard(p){
   const allImgs = [p.image, ...(p.images||[])].filter(Boolean);
   const img = allImgs.length
@@ -950,7 +956,7 @@ function propCard(p){
   const feats=(p.features||[]).map(f=>'<span>'+f+'</span>').join('');
   const tourBadge = (p.tour360 && p.tour360.length) ? '<span class="prop-tag" style="left:auto;right:.7rem;background:var(--azul);color:white">🌐 TOUR 360°</span>' : '';
   return '<article class="prop-card" onclick="openModal('+p.id+')" style="cursor:pointer">'
-    +'<div class="prop-img" data-count="'+allImgs.length+'">'+img+'<span class="prop-tag">EN '+p.type.toUpperCase()+'</span>'+tourBadge+'</div>'
+    +'<div class="prop-img" data-count="'+allImgs.length+'">'+img+'<span class="prop-tag'+(p.type==='Vendida'?' prop-tag-sold':'')+'">'+propertyStatus(p)+'</span>'+tourBadge+'</div>'
     +'<div class="prop-body">'
     +'<div class="prop-price">'+p.price+'</div>'
     +'<div class="prop-loc">📍 '+p.location+'</div>'
@@ -977,7 +983,7 @@ function startPropCarousels(){
 }
 
 
-function renderProps(list){
+function renderProps(list=props){
   document.getElementById('propGrid').innerHTML=list.length?list.map(propCard).join(''):'<div class="empty-msg">🔍 No se encontraron propiedades.</div>';
   startPropCarousels();
 }
@@ -999,6 +1005,7 @@ function renderAdminList(){
         <div class="prop-admin-info"><strong>${p.title}</strong><span>${p.location} · ${p.price} · ${p.type}${p.video?(isVerticalVideo(p.video)?' · 📱 video':' · 🎬 video'):''}</span></div>
       </div>
       <div class="prop-admin-actions">
+        <button class="btn-edit" onclick="toggleSold(${p.id})">${p.type==='Vendida' ? '↩️ Volver a poner en venta' : '🏷️ Marcar como vendida'}</button>
         <button class="btn-edit" onclick="editProp(${p.id})">✏️ Editar</button>
         <button class="btn-del" onclick="delProp(${p.id})">🗑️ Eliminar</button>
       </div>
@@ -1201,18 +1208,6 @@ function previewVideo(){
 function isValidHotspotCoord(h){
   return h && typeof h.pitch==='number' && typeof h.yaw==='number' && !isNaN(h.pitch) && !isNaN(h.yaw);
 }
-function isValidNum(n){ return typeof n==='number' && !isNaN(n); }
-// Lee la orientación actual de la cámara del visor, pero solo si la librería
-// ya terminó de inicializar (a veces devuelve null por un instante) — así
-// nunca contaminamos la siguiente carga con una vista inválida.
-function safeGetView(viewer){
-  if(!viewer) return null;
-  try{
-    const yaw = viewer.getYaw(), pitch = viewer.getPitch(), hfov = viewer.getHfov();
-    if(!isValidNum(yaw) || !isValidNum(pitch) || !isValidNum(hfov)) return null;
-    return { yaw, pitch, hfov };
-  }catch(e){ return null; }
-}
 function t360MarkerRenderer(hotSpotDiv, args){
   hotSpotDiv.classList.add('t360-hotspot-marker');
   // OJO: Pannellum ya posiciona hotSpotDiv con position:absolute+transform
@@ -1232,6 +1227,17 @@ function t360MarkerRenderer(hotSpotDiv, args){
   }
 }
 
+// Si la descarga del visor falla, probar la carga nativa de imágenes del navegador.
+function loadTourImage(url){
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.crossOrigin='anonymous';
+    image.onload=()=>resolve(image);
+    image.onerror=()=>reject(new Error('No se pudo cargar la imagen'));
+    image.src=url;
+  });
+}
+
 // ── TOUR 360° (público) ──────────────────────────────────────────────────
 let publicTourViewer = null;
 // Efecto "zoom hacia la escena": acerca la vista actual, cambia de foto por
@@ -1242,39 +1248,78 @@ function zoomToScene(targetSceneId){
   const el = document.getElementById('tour360ZoomWrap');
   el.classList.add('t360-zooming');
   setTimeout(()=>{
+    if(!publicTourViewer){ el.classList.remove('t360-zooming'); return; }
     publicTourViewer.loadScene(targetSceneId);
+    updateTourSceneNav(targetSceneId);
     requestAnimationFrame(()=>{ el.classList.remove('t360-zooming'); });
   }, 320);
 }
 
+function updateTourSceneNav(id){
+  document.querySelectorAll('#tour360SceneNav button').forEach(button=>button.setAttribute('aria-current',String(button.dataset.sceneId===id)));
+}
+
 function openTourModal(){
   if(!currentModalProp || !(currentModalProp.tour360||[]).length) return;
-  const scenes = currentModalProp.tour360;
+  if(typeof pannellum==='undefined'){ toast('❌ No se pudo cargar el visor 360°. Revisa tu conexión e inténtalo de nuevo.','error'); return; }
+  const scenes = currentModalProp.tour360.filter(s=>s.id && s.image);
+  if(!scenes.length){ toast('❌ Este tour no tiene imágenes disponibles.','error'); return; }
+  if(publicTourViewer){ publicTourViewer.destroy(); publicTourViewer=null; }
   const scenesObj = {};
   scenes.forEach(s=>{
     scenesObj[s.id] = {
       type:'equirectangular',
       panorama: s.image,
-      hotSpots: (s.hotspots||[]).filter(isValidHotspotCoord).map(h=>({pitch:h.pitch, yaw:h.yaw, cssClass:'t360-hotspot-marker', createTooltipFunc:t360MarkerRenderer, createTooltipArgs:{label:h.label||'', clickable:true, onClick:()=>zoomToScene(h.target)}}))
+      hotSpots: (s.hotspots||[]).filter(h=>isValidHotspotCoord(h) && scenes.some(target=>target.id===h.target)).map(h=>({pitch:h.pitch, yaw:h.yaw, cssClass:'t360-hotspot-marker', createTooltipFunc:t360MarkerRenderer, createTooltipArgs:{label:h.label||'', clickable:true, onClick:()=>zoomToScene(h.target)}}))
     };
   });
+  const nav=document.getElementById('tour360SceneNav');
+  nav.replaceChildren();
+  nav.hidden=scenes.length<2;
+  scenes.forEach((scene,index)=>{
+    const button=document.createElement('button');
+    button.type='button'; button.dataset.sceneId=scene.id;
+    button.textContent=scene.name || 'Escena '+(index+1);
+    button.addEventListener('click',()=>zoomToScene(scene.id));
+    nav.appendChild(button);
+  });
+  updateTourSceneNav(scenes[0].id);
   document.getElementById('tour360Modal').style.display='block';
   document.body.style.overflow='hidden';
   const container = document.getElementById('tour360PublicViewer');
   container.innerHTML='';
-  publicTourViewer = pannellum.viewer('tour360PublicViewer', {
-    default:{ firstScene: scenes[0].id, autoLoad:true },
-    scenes: scenesObj
-  });
+  const attempted=new Set();
+  function startViewer(sceneId){
+    if(publicTourViewer) publicTourViewer.destroy();
+    const viewer=publicTourViewer=pannellum.viewer('tour360PublicViewer', {
+      default:{ firstScene: sceneId, autoLoad:true }, scenes: scenesObj
+    });
+    viewer.on('error', async ()=>{
+      const id=viewer.getScene() || sceneId;
+      if(attempted.has(id)) return;
+      attempted.add(id);
+      const scene=scenes.find(item=>item.id===id);
+      if(!scene) return;
+      try{
+        const img=await loadTourImage(scene.image);
+        if(publicTourViewer!==viewer) return;
+        scenesObj[id]={...scenesObj[id], panorama:img, dynamic:true, dynamicUpdate:true};
+        startViewer(id);
+      }catch(e){
+        if(publicTourViewer===viewer) toast('No se pudo cargar la imagen del tour. Comprueba tu conexión e inténtalo de nuevo.','error');
+      }
+    });
+  }
+  startViewer(scenes[0].id);
 }
 function closeTourModal(){
   document.getElementById('tour360Modal').style.display='none';
-  document.body.style.overflow='';
+  document.body.style.overflow=document.getElementById('propModal').classList.contains('open') ? 'hidden' : '';
   if(publicTourViewer){ try{publicTourViewer.destroy();}catch(e){} publicTourViewer=null; }
 }
 
 // ── TOUR 360° (panel de administrador) ───────────────────────────────────
-let tour360Scenes = [], tour360PropId = null, editingSceneId = null, hotspotAddMode = false, pendingHotspot = null, editorViewer = null, t360ClickHandler = null;
+let tour360Scenes = [], tour360PropId = null, editingSceneId = null, hotspotAddMode = false, pendingHotspot = null;
 let pendingReturnTarget = null, pendingReturnLabel = null;
 
 function loadTour360Panel(){
@@ -1298,15 +1343,17 @@ async function uploadTour360Photos(input){
   const files = Array.from(input.files);
   if(!files.length) return;
   toast('⏳ Subiendo foto(s) 360°...','');
+  let uploaded=0, failed=0;
   for(const file of files){
-    if(file.size > 50*1024*1024){ toast('⚠️ '+file.name+' muy grande (máx 50 MB)','error'); continue; }
+    if(file.size > 50*1024*1024){ toast('⚠️ '+file.name+' muy grande (máx 50 MB)','error'); failed++; continue; }
     const url = await uploadSinglePhoto(file);
-    if(!url){ toast('⚠️ Error subiendo '+file.name,'error'); continue; }
+    if(!url){ failed++; continue; }
+    uploaded++;
     tour360Scenes.push({ id:'t'+Date.now()+Math.random().toString(36).slice(2,6), name:'Escena '+(tour360Scenes.length+1), image:url, hotspots:[] });
   }
   input.value='';
   renderT360SceneList();
-  toast('✅ Foto(s) 360° subida(s). No olvides guardar el tour.','success');
+  toast(failed ? '⚠️ '+uploaded+' foto(s) subida(s); '+failed+' no se pudieron subir.' : '✅ Foto(s) 360° subida(s). No olvides guardar el tour.', failed ? 'error' : 'success');
 }
 
 function renderT360SceneList(){
@@ -1345,44 +1392,51 @@ function deleteScene(id){
   renderT360SceneList();
 }
 
-function initT360EditorViewer(scene, keepView){
-  const container = document.getElementById('t360Viewer');
-  // Si ya había un visor abierto, conservamos hacia dónde estaba mirando la
-  // cámara para que, al agregar un punto, la vista no "salte" de regreso al
-  // centro (eso hacía parecer que el punto se movía de lugar).
-  let view = keepView || null;
-  if(!view && editorViewer){
-    view = safeGetView(editorViewer);
-  }
-  if(editorViewer){ try{editorViewer.destroy();}catch(e){} editorViewer=null; }
-  container.innerHTML='';
-  editorViewer = pannellum.viewer('t360Viewer', Object.assign({
-    type:'equirectangular',
-    panorama: scene.image,
-    autoLoad:true,
-    showControls:true,
-    compass:false,
-    hotSpots: (scene.hotspots||[]).filter(isValidHotspotCoord).map(h=>({pitch:h.pitch, yaw:h.yaw, type:'info', text:h.label||'Conexión', cssClass:'t360-hotspot-marker', createTooltipFunc:t360MarkerRenderer, createTooltipArgs:{label:h.label||'Conexión', clickable:false}}))
-  }, view || {}));
-  if(t360ClickHandler) container.removeEventListener('click', t360ClickHandler);
-  t360ClickHandler = function(e){
-    if(!hotspotAddMode || !editorViewer) return;
-    if(e.target.closest && e.target.closest('.pnlm-controls-container')) return;
-    const coords = editorViewer.mouseEventToCoords(e);
-    if(!coords || typeof coords[0]!=='number' || typeof coords[1]!=='number' || isNaN(coords[0]) || isNaN(coords[1])){
-      toast('⚠️ Espera a que la foto termine de cargar por completo antes de agregar el punto.','error');
-      return;
-    }
-    pendingHotspot = { pitch: coords[0], yaw: coords[1] };
-    // Mostramos el punto de inmediato (antes de elegir a qué escena conecta)
-    // para que se vea exactamente dónde quedó marcado.
-    try{
-      editorViewer.removeHotSpot('t360-pending-preview');
-      editorViewer.addHotSpot({ id:'t360-pending-preview', pitch:coords[0], yaw:coords[1], cssClass:'t360-hotspot-marker', createTooltipFunc:t360MarkerRenderer, createTooltipArgs:{label:'Nuevo punto (sin guardar)', clickable:false} });
-    }catch(err){}
+function drawTourPoint(container, point, pending=false){
+  if(!isValidHotspotCoord(point)) return;
+  const marker=document.createElement('span');
+  marker.className='t360-map-point';
+  marker.style.left=(point.yaw+180)/360*100+'%';
+  marker.style.top=(90-point.pitch)/180*100+'%';
+  marker.title=point.label || 'Nuevo punto';
+  marker.textContent=pending ? '+' : '●';
+  if(pending) marker.id='t360PendingPoint';
+  container.appendChild(marker);
+}
+
+// La foto equirectangular completa abarca 360° de longitud y 180° de latitud.
+function initT360EditorViewer(scene){
+  const container=document.getElementById('t360Viewer');
+  const image=new Image();
+  image.alt=scene.name || 'Panorámica de la propiedad';
+  image.style.cssText='display:block;width:100%;height:auto;cursor:crosshair';
+  container.replaceChildren(image);
+  image.onload=()=>{
+    if(!container.contains(image)) return;
+    (scene.hotspots || []).forEach(point=>drawTourPoint(container,point));
+    if(pendingHotspot) drawTourPoint(container,pendingHotspot,true);
+  };
+  image.onerror=()=>{
+    if(!container.contains(image)) return;
+    const retry=document.createElement('button');
+    retry.type='button';
+    retry.className='btn btn-gold';
+    retry.textContent='No se pudo abrir la foto. Reintentar';
+    retry.onclick=()=>initT360EditorViewer(scene);
+    container.replaceChildren(retry);
+  };
+  image.onclick=event=>{
+    if(!hotspotAddMode || !image.naturalWidth) return;
+    const bounds=image.getBoundingClientRect();
+    pendingHotspot={
+      yaw:(event.clientX-bounds.left)/bounds.width*360-180,
+      pitch:90-(event.clientY-bounds.top)/bounds.height*180
+    };
+    document.getElementById('t360PendingPoint')?.remove();
+    drawTourPoint(container,pendingHotspot,true);
     renderPendingHotspotForm();
   };
-  container.addEventListener('click', t360ClickHandler);
+  image.src=scene.image;
 }
 
 function openTour360Editor(sceneId){
@@ -1409,7 +1463,7 @@ function closeTour360Editor(){
   pendingHotspot = null;
   pendingReturnTarget = null;
   pendingReturnLabel = null;
-  if(editorViewer){ try{editorViewer.destroy();}catch(e){} editorViewer=null; }
+  document.getElementById('t360Viewer').replaceChildren();
   const ed = document.getElementById('t360Editor');
   if(ed) ed.style.display='none';
 }
@@ -1490,8 +1544,7 @@ function confirmPendingHotspot(){
     pendingReturnLabel = 'Volver a '+originSceneName;
     toggleAddHotspotMode();
   } else {
-    const viewBeforeSave = safeGetView(editorViewer);
-    initT360EditorViewer(scene, viewBeforeSave);
+    initT360EditorViewer(scene);
     document.getElementById('t360Viewer').scrollIntoView({behavior:'smooth', block:'center'});
     toast('✅ Punto agregado — ya lo ves marcado en dorado en la foto. No olvides guardar el tour.','success');
   }
@@ -1502,7 +1555,7 @@ function cancelPendingHotspot(){
   pendingReturnTarget = null;
   pendingReturnLabel = null;
   document.getElementById('t360PendingForm').innerHTML='';
-  if(editorViewer){ try{ editorViewer.removeHotSpot('t360-pending-preview'); }catch(e){} }
+  document.getElementById('t360PendingPoint')?.remove();
 }
 
 function renderT360HotspotList(){
@@ -1529,9 +1582,11 @@ function deleteHotspot(index){
 async function saveTour360(){
   if(!tour360PropId){ toast('⚠️ Selecciona una propiedad primero','error'); return; }
   toast('⏳ Guardando tour 360°...','');
-  const ok = await dbUpdate(tour360PropId, {tour360: tour360Scenes});
-  const prop = props.find(p=>p.id===tour360PropId);
-  if(prop) prop.tour360 = JSON.parse(JSON.stringify(tour360Scenes));
+  const id=tour360PropId;
+  const scenes=JSON.parse(JSON.stringify(tour360Scenes));
+  const ok = await dbUpdate(id, {tour360: scenes});
+  const prop = props.find(p=>p.id===id);
+  if(ok && prop){ prop.tour360 = scenes; renderProps(); renderAdminList(); }
   toast(ok ? '✅ Tour 360° guardado.' : '❌ Error al guardar. Revisa tu conexión.', ok ? 'success' : 'error');
 }
 
@@ -1682,7 +1737,8 @@ function selectCanton(c,map,layers){
 renderProps(props);
 renderMedia(props);
 updateStats();
-initMap();
+if(typeof L!=='undefined') initMap();
+else document.getElementById('mapaZona').textContent='No se pudo cargar el mapa. Revisa tu conexión.';
 
 
 
@@ -1749,7 +1805,9 @@ async function dbUpdate(id, fields) {
       method:'PATCH', headers: writeHeaders(),
       body: JSON.stringify(fields)
     });
-    return r.ok;
+    if(!r.ok) return false;
+    const rows=await r.json();
+    return Array.isArray(rows) && rows.some(row=>row.id===id);
   } catch(e) { return false; }
 }
 
@@ -1944,7 +2002,8 @@ function openModal(id) {
   // Info
   document.getElementById('modalPrice').textContent = p.price;
   document.getElementById('modalLoc').textContent = '📍 '+p.location;
-  document.getElementById('modalTag').textContent = 'EN '+p.type.toUpperCase();
+  document.getElementById('modalTag').textContent = propertyStatus(p);
+  document.getElementById('modalTag').classList.toggle('prop-tag-sold', p.type==='Vendida');
   document.getElementById('modalTitle').textContent = p.title;
   const meta=[p.beds>0?'🛏 '+p.beds+' hab.':'',p.baths>0?'🚿 '+p.baths+' baños':'',p.area>0?'📐 '+p.area+' m²':''].filter(Boolean).map(m=>'<span>'+m+'</span>').join('');
   document.getElementById('modalMeta').innerHTML = meta;
@@ -2025,7 +2084,7 @@ async function addProp(){
   const image    = document.getElementById('f_image').value.trim();
   const features = document.getElementById('f_features').value.trim().split(',').map(s=>s.trim()).filter(Boolean);
   const video    = document.getElementById('f_video').value.trim();
-  const type     = document.getElementById('f_type') ? document.getElementById('f_type').value : 'En venta';
+  const type     = editingPropId !== null && props.find(p=>p.id===editingPropId)?.type==='Vendida' ? 'Vendida' : document.getElementById('f_type').value;
 
   if(!title || !location || !price){ toast('Completa título, ubicación y precio'); return; }
 
@@ -2062,6 +2121,18 @@ async function addProp(){
   renderProps();
   renderMedia(props);
   renderAdminList();
+  updateStats();
+}
+
+async function toggleSold(id){
+  const p=props.find(p=>p.id===id);
+  if(!p) return;
+  if(p.type!=='Vendida' && /arriendo/i.test(p.type||'')){ toast('Esta propiedad está en arriendo; cambia su tipo a venta antes de marcarla como vendida.','error'); return; }
+  const type=p.type==='Vendida' ? 'En venta' : 'Vendida';
+  if(!confirm(type==='Vendida' ? '¿Marcar esta propiedad como vendida?' : '¿Volver a poner esta propiedad en venta?')) return;
+  if(!await dbUpdate(id,{type})){ toast('❌ No se pudo cambiar el estado. Revisa tu sesión y conexión.','error'); return; }
+  p.type=type; renderProps(); renderAdminList(); updateStats();
+  toast(type==='Vendida' ? '✅ Propiedad marcada como vendida.' : '✅ Propiedad disponible para la venta.','success');
 }
 
 // ── EDIT PROPIEDAD ───────────────────────────────────────────────────────────
@@ -2080,7 +2151,8 @@ function editProp(id){
   set('f_image',    p.image);
   set('f_features', p.features);
   set('f_video',    p.video);
-  if(document.getElementById('f_type')) document.getElementById('f_type').value = p.type||'En venta';
+  document.getElementById('f_images_extra').value=JSON.stringify(p.images||[]);
+  if(document.getElementById('f_type')) document.getElementById('f_type').value = p.type==='Vendida'?'En venta':(p.type||'En venta');
 
   // Change button to "Guardar cambios"
   const btn = document.getElementById('f_addBtn');
